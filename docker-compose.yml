@@ -1,0 +1,105 @@
+version: '3.8'
+
+services:
+  # ─── MySQL ─────────────────────────────────────────────────
+  mysql:
+    image: mysql:8.0
+    container_name: studentportal-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${DB_NAME:-studentportal}
+      MYSQL_USER: ${DB_USERNAME}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${DB_ROOT_PASSWORD}" ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - studentportal-net
+
+  # ─── Redis ─────────────────────────────────────────────────
+  redis:
+    image: redis:7-alpine
+    container_name: studentportal-redis
+    restart: unless-stopped
+    command: redis-server --requirepass ${REDIS_PASSWORD} --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: [ "CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping" ]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - studentportal-net
+
+  # ─── Spring Boot App ───────────────────────────────────────
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: studentportal-app
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-studentportal}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+
+      JWT_SECRET: ${JWT_SECRET}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+
+      PORTAL_BASE_URL: ${PORTAL_BASE_URL}
+      PORTAL_LOGIN_URL: ${PORTAL_LOGIN_URL:-/login}
+
+      SERVER_PORT: 8080
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-true}
+      SEMESTER_WORKING_DAYS: ${SEMESTER_WORKING_DAYS:-90}
+      DISPLAY: ':99'
+      QT_QPA_PLATFORM: offscreen
+    privileged: true # Required: allows Chromium sandbox on WSL2/Alpine
+    shm_size: '2gb' # Prevents Chromium /dev/shm exhaustion
+    mem_limit: '2g'
+    cpus: '2.0'
+    volumes:
+      - /dev/shm:/dev/shm
+    ports:
+      - "8080:8080"
+
+    healthcheck:
+      test: [ "CMD", "wget", "-qO-", "http://localhost:8080/actuator/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    networks:
+      - studentportal-net
+
+volumes:
+  mysql_data:
+  redis_data:
+
+
+networks:
+  studentportal-net:
+    driver: bridge

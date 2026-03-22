@@ -1,0 +1,130 @@
+spring:
+  application:
+    name: student-portal-analytics
+
+  # ─── Datasource ────────────────────────────────────────────────────────────
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:studentportal}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 30000
+      idle-timeout: 600000
+
+  # ─── JPA ───────────────────────────────────────────────────────────────────
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQL8Dialect
+        format_sql: true
+
+  # ─── Flyway ────────────────────────────────────────────────────────────────
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  # ─── Redis ─────────────────────────────────────────────────────────────────
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 5000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 1
+
+  # ─── Cache ─────────────────────────────────────────────────────────────────
+  cache:
+    type: redis
+    redis:
+      time-to-live: 3600000   # 1 hour in ms
+
+# ─── Server ────────────────────────────────────────────────────────────────
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never      # never leak internal messages
+    include-stacktrace: never
+
+# ─── JWT ───────────────────────────────────────────────────────────────────
+jwt:
+  secret: ${JWT_SECRET}          # min 64-char base64 secret
+  access-token-expiry: 3600000   # 1 hour ms
+  refresh-token-expiry: 604800000 # 7 days ms
+
+# ─── AES Encryption ────────────────────────────────────────────────────────
+encryption:
+  key: ${ENCRYPTION_KEY}         # 32-byte base64-encoded AES-256 key
+
+# ─── Portal Configuration ──────────────────────────────────────────────────
+portal:
+  base-url: ${PORTAL_BASE_URL:https://academia.srmist.edu.in} # CONFIGURE THIS
+  login-url: ${PORTAL_LOGIN_URL:/login}                        # CONFIGURE THIS
+  csrf-token-selector: ${PORTAL_CSRF_SELECTOR:input[name=_csrf]} # CONFIGURE THIS
+  endpoints:
+    attendance: ${PORTAL_ATTENDANCE_URL:/attendance}           # CONFIGURE THIS
+    marks: ${PORTAL_MARKS_URL:/marks}                          # CONFIGURE THIS
+    timetable: ${PORTAL_TIMETABLE_URL:/timetable}             # CONFIGURE THIS
+    faculty: ${PORTAL_FACULTY_URL:/faculty}                    # CONFIGURE THIS
+  selectors:
+    attendance-table: ${PORTAL_ATT_TABLE_SELECTOR:table.attendance-table tbody tr} # CONFIGURE THIS
+    marks-table: ${PORTAL_MARKS_TABLE_SELECTOR:table.marks-table tbody tr}          # CONFIGURE THIS
+    timetable-table: ${PORTAL_TT_TABLE_SELECTOR:table.timetable tbody tr}           # CONFIGURE THIS
+  session:
+    cookie-name: ${PORTAL_SESSION_COOKIE:JSESSIONID}
+    redis-ttl-seconds: 7200      # 2 hours
+
+# ─── Scraper ───────────────────────────────────────────────────────────────
+scraper:
+  retry:
+    max-attempts: 3
+    initial-interval: 2000       # ms
+    multiplier: 2.0
+    max-interval: 10000
+  user-agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+  connect-timeout: 15000
+  read-timeout: 30000
+  semester:
+    total-working-days: ${SEMESTER_WORKING_DAYS:90} # estimated days for prediction
+
+# ─── Rate Limiting ─────────────────────────────────────────────────────────
+rate-limit:
+  login:
+    capacity: 10
+    refill-tokens: 10
+    refill-period-minutes: 15
+
+# ─── Scheduler ─────────────────────────────────────────────────────────────
+scheduler:
+  refresh-cron: "0 0 */6 * * *"  # every 6 hours
+  enabled: ${SCHEDULER_ENABLED:true}
+
+# ─── Logging ───────────────────────────────────────────────────────────────
+logging:
+  level:
+    root: INFO
+    com.studentportal: DEBUG
+    org.springframework.security: WARN
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  # Never log credentials — enforced by masking patterns in scrapers
+
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: "*"
+  endpoint:
+    health:
+      show-details: always
